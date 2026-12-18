@@ -12,7 +12,7 @@ from datetime import datetime
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 import streamlit as st
-from langchain_core.messages import HumanMessage
+from langchain_core.messages import HumanMessage, ToolMessage
 from app.graph import build_interview_graph, compile_graph
 from app.memory.history_store import HistoryStore
 from app.ui.components import (
@@ -42,6 +42,7 @@ def init_session():
         st.session_state.interview_started = False
         st.session_state.interview_finished = False
         st.session_state.jd_text = ""
+        st.session_state.resume_text = ""
         st.session_state.cached_messages = []
         st.session_state.awaiting_input = False
         st.session_state.interview_history = _load_history_from_db()
@@ -51,18 +52,41 @@ def init_session():
         st.session_state.pending_input = None
 
 
+_NODE_LABELS = {
+    "init": "📄 正在解析 JD / 简历并生成面试计划...",
+    "ask": "❓ 正在组织面试问题...",
+    "evaluate": "📊 正在评估你的回答...",
+    "tools": "🛠️ 正在调用外部工具验证...",
+    "probe": "🔍 正在检索知识库并生成深度追问...",
+    "review": "📋 正在生成面试复盘报告...",
+}
+
+
+def _stream_graph_with_status(graph, payload, config, status_title: str):
+    """以 stream_mode='updates' 流式执行图，并在 Streamlit 中实时展示当前节点进度"""
+    with st.status(status_title, expanded=True) as status:
+        for update in graph.stream(payload, config, stream_mode="updates"):
+            if isinstance(update, dict):
+                for node_name in update.keys():
+                    if node_name in _NODE_LABELS:
+                        st.write(_NODE_LABELS[node_name])
+        status.update(label="处理完成", state="complete", expanded=False)
+
+
 def do_start_interview():
-    """执行面试启动（invoke 图），结果写入 session_state"""
+    """执行面试启动（流式执行图），结果写入 session_state"""
     graph = st.session_state.graph
     config = st.session_state.config
     jd = st.session_state.jd_text
+    resume = st.session_state.get("resume_text", "")
 
     initial_state = {
         "messages": [HumanMessage(content="你好，我准备好了，请开始面试。")],
         "jd": jd,
+        "resume": resume,
     }
 
-    graph.invoke(initial_state, config)
+    _stream_graph_with_status(graph, initial_state, config, "正在分析 JD 并准备首轮提问...")
     st.session_state.interview_started = True
     st.session_state.history_jd = jd
 
@@ -71,12 +95,12 @@ def do_start_interview():
 
 
 def do_resume_interview(user_input: str):
-    """恢复面试执行"""
+    """恢复面试执行（流式展示评估、工具调用与追问进度）"""
     graph = st.session_state.graph
     config = st.session_state.config
 
     graph.update_state(config, {"messages": [HumanMessage(content=user_input)]})
-    graph.invoke(None, config)
+    _stream_graph_with_status(graph, None, config, "面试官正在评估回答...")
 
     snapshot = graph.get_state(config)
     _cache_messages(snapshot)
@@ -99,12 +123,14 @@ def do_quit_interview():
         st.session_state.awaiting_input = False
         _save_to_history()
 
-    # 重置面试状态，回到欢迎界面
+    # 重置面试状态并分配新 thread_id，回到欢迎界面
+    st.session_state.config = {"configurable": {"thread_id": str(uuid.uuid4())}}
     st.session_state.interview_started = False
     st.session_state.interview_finished = False
     st.session_state.awaiting_input = False
     st.session_state.cached_messages = []
     st.session_state.jd_text = ""
+    st.session_state.resume_text = ""
     st.session_state.processing = False
     st.session_state.pending_input = None
 
@@ -179,6 +205,9 @@ def _cache_messages(snapshot):
     msgs = values.get("messages", []) if isinstance(values, dict) else []
     result = []
     for msg in msgs:
+        if isinstance(msg, ToolMessage):
+            # 工具原始返回展示在侧边栏 Agent 日志中，不污染主聊天气泡
+            continue
         if isinstance(msg, HumanMessage):
             content = msg.content or ""
             if content == "你好，我准备好了，请开始面试。":
@@ -259,12 +288,9 @@ elif st.session_state.cached_messages:
         render_chat_message(role, content)
 
     if st.session_state.get("processing"):
-        # 用户消息已显示，展示思考动画后处理
-        with st.chat_message("assistant"):
-            st.markdown("🤔 **思考中...**")
+        # 用户消息已显示，流式展示节点思考进度并恢复执行
         try:
-            with st.spinner("正在评估回答..."):
-                do_resume_interview(st.session_state.pending_input)
+            do_resume_interview(st.session_state.pending_input)
         except Exception as e:
             st.error(f"处理出错: {e}")
             st.session_state.interview_finished = True
@@ -294,31 +320,56 @@ elif not st.session_state.interview_started:
     st.markdown("""
     ## 欢迎使用 MockInterview Pro 👋
 
-    请上传岗位描述（JD）或直接粘贴到下方文本框，开始模拟面试。
+    请提供岗位描述（JD，必填）和个人简历（可选），开始高度定制化的模拟面试。
 
     支持的输入方式：
-    - **上传文件**：PDF / TXT / Markdown
-    - **手动粘贴**：直接将 JD 文本粘贴到输入框
+    - **上传文件**：PDF / TXT / Markdown（支持一键同步入库到 RAG 知识库）
+    - **手动粘贴**：直接将文本粘贴到下方输入框
     """)
 
-    uploaded_text = render_file_uploader()
-    if uploaded_text:
-        st.session_state.jd_text = uploaded_text
+    col_jd, col_resume = st.columns(2)
+    with col_jd:
+        st.subheader("📄 岗位描述 (JD) *")
+        uploaded_jd = render_file_uploader(
+            label="上传 JD 文件 (PDF/TXT/MD)",
+            key="jd_uploader",
+            allow_rag_sync=True,
+        )
+        if uploaded_jd:
+            st.session_state.jd_text = uploaded_jd
 
-    jd_input = st.text_area(
-        "粘贴 JD 文本",
-        value=st.session_state.jd_text,
-        height=200,
-        placeholder="请粘贴岗位描述（JD）...",
-        key="jd_input_area"
-    )
+        jd_input = st.text_area(
+            "粘贴 JD 文本",
+            value=st.session_state.jd_text,
+            height=200,
+            placeholder="请粘贴岗位描述（JD）...",
+            key="jd_input_area",
+        )
+
+    with col_resume:
+        st.subheader("👤 个人简历 (可选)")
+        uploaded_resume = render_file_uploader(
+            label="上传简历文件 (PDF/TXT/MD)",
+            key="resume_uploader",
+            allow_rag_sync=False,
+        )
+        if uploaded_resume:
+            st.session_state.resume_text = uploaded_resume
+
+        resume_input = st.text_area(
+            "粘贴简历文本（可选）",
+            value=st.session_state.resume_text,
+            height=200,
+            placeholder="可选：粘贴个人简历或核心项目经历，面试官将结合简历针对性提问...",
+            key="resume_input_area",
+        )
 
     if st.button("🚀 开始面试", type="primary", disabled=not jd_input.strip()):
         if jd_input.strip():
             st.session_state.jd_text = jd_input.strip()
+            st.session_state.resume_text = resume_input.strip()
             try:
-                with st.spinner("正在分析 JD 并生成面试计划..."):
-                    do_start_interview()
+                do_start_interview()
             except Exception as e:
                 st.error(f"启动面试失败: {e}")
                 st.session_state.interview_started = False

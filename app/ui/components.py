@@ -36,9 +36,26 @@ def render_sidebar(state: dict):
     # 薄弱知识点
     weak_points = state.get("weak_points", [])
     if weak_points:
-        st.sidebar.subheader("📌 薄弱知识点")
+        st.sidebar.subheader("📌 本场薄弱知识点")
         for wp in weak_points:
             st.sidebar.warning(f"• {wp}")
+
+    # 跨会话历史薄弱点（长期记忆）
+    historical_wps = state.get("historical_weak_points", [])
+    if historical_wps:
+        with st.sidebar.expander("🧠 历史薄弱点记忆", expanded=False):
+            for wp in historical_wps:
+                st.caption(f"• {wp}")
+
+    # Agent 思考与工具调用日志
+    tool_logs = state.get("tool_logs", [])
+    if tool_logs:
+        with st.sidebar.expander(f"🛠️ Agent 思考与工具日志 ({len(tool_logs)})", expanded=True):
+            for entry in reversed(tool_logs[-10:]):
+                st.markdown(f"**[{entry.get('time', '')}] {entry.get('action', '')}**")
+                if entry.get("detail"):
+                    st.caption(entry["detail"])
+                st.markdown("---")
 
     # 面试问题计划（可折叠）
     if plan:
@@ -67,15 +84,22 @@ def render_chat_message(role: str, content: str):
             st.write(content)
 
 
-def render_file_uploader():
+def render_file_uploader(
+    label: str = "上传岗位描述 JD (支持 PDF/TXT/MD)",
+    key: str = "jd_uploader",
+    allow_rag_sync: bool = True,
+):
     """
-    渲染文件上传组件，支持上传 JD 和简历 PDF
+    渲染通用文件上传组件，支持上传 JD 或简历（PDF/TXT/MD），并可选择同步入库到 RAG 知识库
+    :param label: 上传框标题
+    :param key: Streamlit 组件唯一 key
+    :param allow_rag_sync: 是否显示同步入库到 RAG 知识库按钮
     :return: 上传的文件内容（文本）
     """
     uploaded_file = st.file_uploader(
-        "上传 JD 或简历 (支持 PDF/TXT/MD)",
+        label,
         type=["pdf", "txt", "md"],
-        key="jd_uploader"
+        key=key,
     )
     if uploaded_file is not None:
         if uploaded_file.type == "application/pdf":
@@ -89,12 +113,26 @@ def render_file_uploader():
                 loader = PDFPlumberLoader(tmp_path)
                 docs = loader.load()
                 os.unlink(tmp_path)
-                return "\n".join([d.page_content for d in docs])
+                content = "\n".join([d.page_content for d in docs])
             except Exception as e:
                 st.error(f"PDF 解析失败: {e}")
-                return uploaded_file.getvalue().decode("utf-8", errors="ignore")
+                content = uploaded_file.getvalue().decode("utf-8", errors="ignore")
         else:
-            return uploaded_file.getvalue().decode("utf-8", errors="ignore")
+            content = uploaded_file.getvalue().decode("utf-8", errors="ignore")
+
+        if allow_rag_sync and content.strip():
+            if st.button("📚 同步该文档到 RAG 知识库", key=f"sync_to_rag_{key}"):
+                try:
+                    from app.rag.ingest import RAGIngestor
+
+                    with st.spinner("正在切分并向量化入库到 Milvus..."):
+                        ingestor = RAGIngestor()
+                        chunks_count = ingestor.ingest_text(content, source=uploaded_file.name)
+                    st.success(f"已成功将 `{uploaded_file.name}` 写入 RAG 知识库（共 {chunks_count} 个片段）！")
+                except Exception as e:
+                    st.warning(f"RAG 入库失败（请确认 Milvus 和 Ollama 已启动）：{e}")
+
+        return content
     return None
 
 

@@ -221,5 +221,9 @@ __marimo__/
 vector_db/
 chroma.sqlite3
 interview_memory.db
+data/interview_checkpoints.db*
+data/weak_points_memory.json
+.claude/
+.idea/
 *.swp
 Thumbs.db

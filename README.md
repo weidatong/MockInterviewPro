@@ -78,21 +78,21 @@ MockInterview-Pro/
 │   │   └── retriever.py        # 向量检索封装
 │   │
 │   ├── memory/                 # 💾 记忆管理
-│   │   └── long_term.py        # PostgreSQL 长期记忆
+│   │   ├── history_store.py    # PostgreSQL 面试历史记录持久化
+│   │   └── long_term.py        # 跨会话长期薄弱点管理（PG 优先 + 本地 JSON 降级）
 │   │
 │   └── ui/                     # 🎨 Streamlit 前端
-│       ├── streamlit_app.py    # 主程序（聊天 + 文件上传）
-│       └── components.py       # 自定义组件（侧边栏、消息渲染）
+│       ├── streamlit_app.py    # 主程序（双栏 JD/简历输入、流式进度、聊天界面）
+│       └── components.py       # 自定义组件（侧边栏思考/工具日志、文件上传+RAG同步）
 │
 ├── data/                       # 📁 原始数据（RAG 知识源）
-│   ├── jds/                    # 岗位描述 JD
-│   └── interviews/             # 面经/技术文档
-│
-├── vector_db/                  # 🗄️ 向量数据库持久化（Git 忽略）
+│   ├── jds/                    # 岗位描述 JD（3 份示例）
+│   └── interviews/             # 面经/技术文档（2 份核心面经）
 │
 └── tests/                      # 🧪 单元测试
-    ├── test_tools.py
-    └── test_rag.py
+    ├── test_tools.py           # 代码沙箱与联网搜索测试
+    ├── test_rag.py             # RAG 入库与检索测试
+    └── test_graph.py           # 状态机流转、追问上限与长期记忆测试
 ```
 
 ---
@@ -107,10 +107,10 @@ MockInterview-Pro/
 | **向量模型** | Qwen3-Embedding:8b (Ollama) | 文档向量化、相似度检索 |
 | **向量数据库** | Milvus | RAG 知识库存储与检索 |
 | **联网搜索** | Tavily API | 实时查证候选人提到的技术 |
-| **代码执行** | Python `exec` 沙箱 | 运行候选人提交的算法代码 |
-| **短期记忆** | LangGraph InMemorySaver | 对话上下文维持 |
-| **长期记忆** | PostgreSQL / LangGraph Store | 跨会话薄弱点持久化 |
-| **前端 UI** | Streamlit | 聊天界面、文件上传、状态面板 |
+| **代码执行** | 子进程受限沙箱（5s 超时 + 白名单） | 运行候选人提交的算法代码并防死循环 |
+| **短期记忆** | LangGraph `SqliteSaver`（降级 `InMemorySaver`） | 对话上下文持久化与中断恢复 |
+| **长期记忆** | PostgreSQL `HistoryStore` + 本地 JSON 降级 | 跨会话薄弱点追踪与复盘对比 |
+| **前端 UI** | Streamlit（含 `graph.stream` 节点流式进度） | 聊天界面、JD/简历双栏上传、Agent 日志面板 |
 
 ---
 
@@ -227,11 +227,19 @@ python main.py
 streamlit run app/ui/streamlit_app.py
 ```
 
+#### 运行单元测试
+
+```bash
+python -m unittest discover -s tests -v
+```
+
+### 6. 运行效果与界面说明
+
 浏览器打开 `http://localhost:8501`，界面包含：
 
-- **主聊天区**：多轮面试对话
-- **侧边栏**：实时显示面试阶段、进度、薄弱知识点
-- **文件上传**：支持 PDF/TXT/MD 格式的 JD 上传
+- **欢迎页双栏输入**：支持分别上传/粘贴 **岗位描述 (JD)** 与 **个人简历（可选）**，支持一键将文档同步入库到 RAG 知识库
+- **主聊天区**：多轮面试对话 + 基于 `graph.stream` 的节点级实时思考进度展示
+- **侧边栏**：实时显示面试阶段、进度、本场薄弱点、跨会话历史薄弱点记忆、**Agent 思考与工具调用日志** 以及过往面试记录回看
 
 ---
 
@@ -367,7 +375,8 @@ class EvaluationResult(BaseModel):
     is_correct: bool          # 回答是否基本正确
     need_deep_probe: bool     # 是否需要深度追问
     need_tool_call: bool      # 是否需要调用工具
-    tool_name: str            # 工具名称
+    tool_name: str            # 工具名称（execute_python_code / search_from_web）
+    tool_input: str           # 提取后的纯代码或搜索关键词
     feedback: str             # 评价反馈
 
 class EvaluateOutput(BaseModel):
