@@ -1,10 +1,10 @@
-# MockInterview Pro 🎯
+# MockInterview Pro
 
 > 基于 LangGraph 的智能模拟面试官 Agent —— 不止是问答，更是深度评估
 
 ---
 
-## 📋 项目简介
+## 项目简介
 
 MockInterview Pro 是一个基于大语言模型的综合型 AI Agent。它不仅能与用户进行多轮模拟面试，还能根据用户的回答**动态调整提问策略**（追问或提示），在算法环节自动执行**代码判题**，并在面试结束后结合用户的"历史薄弱点"生成深度的**复盘报告**。
 
@@ -12,16 +12,16 @@ MockInterview Pro 是一个基于大语言模型的综合型 AI Agent。它不�
 
 | 特性 | 说明 |
 |------|------|
-| 🤖 **智能路由** | 根据回答质量动态切换追问、换题或工具调用 |
-| 📚 **RAG 增强** | 追问环节实时检索知识库，生成有针对性的深度问题 |
-| 🔧 **工具集成** | Python 代码沙箱执行 + Tavily 联网搜索验证 |
-| 🧠 **双轨记忆** | 短期对话上下文 + 长期薄弱点追踪 |
-| 📊 **复盘报告** | 面试结束自动生成 Markdown 格式的完整评估报告 |
-| 🖥️ **双模式** | CLI 调试模式 + Streamlit Web UI |
+| **智能路由**| 根据回答质量动态切换追问、换题或工具调用 |
+| **RAG 增强**| 追问环节实时检索知识库，生成有针对性的深度问题 |
+| **工具集成**| Python 代码沙箱执行 + Tavily 联网搜索验证 |
+| **双轨记忆**| 短期对话上下文 + 长期薄弱点追踪 |
+| **复盘报告**| 面试结束自动生成 Markdown 格式的完整评估报告 |
+| **双模式**| CLI 调试模式 + Streamlit Web UI |
 
 ---
 
-## 🏗️ 系统架构
+## 系统架构
 
 ### LangGraph 状态机流转
 
@@ -44,52 +44,52 @@ graph TD
 ```
 MockInterview-Pro/
 │
-├── main.py                     # 🚀 CLI 主入口
-├── .env                        # 🔒 环境变量配置（不提交 Git）
+├── main.py                     # CLI 主入口
+├── .env                        # 环境变量配置（不提交 Git）
 ├── .gitignore                  # Git 忽略规则
-├── pyproject.toml              # 📦 项目依赖
-├── README.md                   # 📖 本文件
+├── pyproject.toml              # 项目依赖
+├── README.md                   # 本文件
 │
-├── app/                        # 💻 核心业务代码
+├── app/                        # 核心业务代码
 │   ├── __init__.py
-│   ├── config.py               # ⚙️ 全局配置（LLM、Embeddings、Milvus）
-│   ├── state.py                # 🧠 InterviewState TypedDict
-│   ├── graph.py                # 🕸️ LangGraph 图编排（节点、边、条件路由）
+│   ├── config.py               # 全局配置（LLM、Embeddings、Milvus）
+│   ├── state.py                # InterviewState TypedDict
+│   ├── graph.py                # LangGraph 图编排（节点、边、条件路由）
 │   │
-│   ├── prompts/                # 📝 Prompt 模板（与代码分离）
+│   ├── prompts/                # Prompt 模板（与代码分离）
 │   │   ├── init_prompt.py
 │   │   ├── evaluate_prompt.py  # 评估 Schema + Prompt
 │   │   ├── probe_prompt.py     # 深度追问 Prompt
 │   │   └── review_prompt.py    # 复盘报告 Prompt
 │   │
-│   ├── nodes/                  # 🧩 LangGraph 节点逻辑
+│   ├── nodes/                  # LangGraph 节点逻辑
 │   │   ├── init_node.py        # JD 解析 → 面试计划
 │   │   ├── evaluate_node.py    # 回答评估 → 路由决策
 │   │   ├── probe_node.py       # 深度追问（RAG 增强）
 │   │   └── review_node.py      # 复盘报告生成
 │   │
-│   ├── tools/                  # 🛠️ 工具调用
+│   ├── tools/                  # 工具调用
 │   │   ├── code_executor.py    # Python 沙箱执行
 │   │   ├── web_search.py       # Tavily 联网搜索
 │   │   └── rag_search.py       # Milvus 向量检索
 │   │
-│   ├── rag/                    # 📚 RAG 知识库
+│   ├── rag/                    # RAG 知识库
 │   │   ├── ingest.py           # 文档加载 → 切分 → 向量化 → 入库
 │   │   └── retriever.py        # 向量检索封装
 │   │
-│   ├── memory/                 # 💾 记忆管理
+│   ├── memory/                 # 记忆管理
 │   │   ├── history_store.py    # PostgreSQL 面试历史记录持久化
 │   │   └── long_term.py        # 跨会话长期薄弱点管理（PG 优先 + 本地 JSON 降级）
 │   │
-│   └── ui/                     # 🎨 Streamlit 前端
+│   └── ui/                     # Streamlit 前端
 │       ├── streamlit_app.py    # 主程序（双栏 JD/简历输入、流式进度、聊天界面）
 │       └── components.py       # 自定义组件（侧边栏思考/工具日志、文件上传+RAG同步）
 │
-├── data/                       # 📁 原始数据（RAG 知识源）
+├── data/                       # 原始数据（RAG 知识源）
 │   ├── jds/                    # 岗位描述 JD（3 份示例）
 │   └── interviews/             # 面经/技术文档（2 份核心面经）
 │
-└── tests/                      # 🧪 单元测试
+└── tests/                      # 单元测试
     ├── test_tools.py           # 代码沙箱与联网搜索测试
     ├── test_rag.py             # RAG 入库与检索测试
     └── test_graph.py           # 状态机流转、追问上限与长期记忆测试
@@ -97,7 +97,7 @@ MockInterview-Pro/
 
 ---
 
-## 🛠️ 技术栈
+## 技术栈
 
 | 层级 | 技术 | 用途 |
 |------|------|------|
@@ -114,7 +114,7 @@ MockInterview-Pro/
 
 ---
 
-## 🚀 快速开始
+## 快速开始
 
 ### 前置条件
 
@@ -243,7 +243,7 @@ python -m unittest discover -s tests -v
 
 ---
 
-## 🧠 核心设计详解
+## 核心设计详解
 
 ### 1. LangGraph 状态机
 
@@ -315,7 +315,7 @@ probe 节点
 
 ---
 
-## 🔧 工具调用说明
+## 工具调用说明
 
 ### Python 代码执行
 
@@ -351,21 +351,21 @@ def search_from_web(question: str) -> List:
 
 ---
 
-## ⚙️ 配置参考
+## 配置参考
 
 ### 环境变量完整列表
 
 | 变量名 | 必填 | 默认值 | 说明 |
 |--------|------|--------|------|
-| `DEEPSEEK_API_KEY` | ✅ | - | DeepSeek API 密钥 |
-| `TAVILY_API_KEY` | ✅ | - | Tavily 搜索 API 密钥 |
-| `CHAT_MODEL` | ❌ | `deepseek-chat` | 大模型名称 |
-| `EMBEDDING_MODEL` | ❌ | `qwen3-embedding:8b` | Embedding 模型 |
-| `EMBEDDING_HOST` | ❌ | `http://localhost:11434` | Ollama 服务地址 |
-| `MILVUS_URI` | ❌ | `http://localhost:19530` | Milvus 服务地址 |
-| `DB_NAME` | ❌ | `mock_interview_pro` | Milvus 数据库名 |
-| `COLLECTION_NAME` | ❌ | `interview_knowledge_base` | Milvus 集合名 |
-| `POSTGRESQL_URL` | ❌ | - | PostgreSQL 连接串 |
+| `DEEPSEEK_API_KEY` | 是 | - | DeepSeek API 密钥 |
+| `TAVILY_API_KEY` | 是 | - | Tavily 搜索 API 密钥 |
+| `CHAT_MODEL` | 否 | `deepseek-chat` | 大模型名称 |
+| `EMBEDDING_MODEL` | 否 | `qwen3-embedding:8b` | Embedding 模型 |
+| `EMBEDDING_HOST` | 否 | `http://localhost:11434` | Ollama 服务地址 |
+| `MILVUS_URI` | 否 | `http://localhost:19530` | Milvus 服务地址 |
+| `DB_NAME` | 否 | `mock_interview_pro` | Milvus 数据库名 |
+| `COLLECTION_NAME` | 否 | `interview_knowledge_base` | Milvus 集合名 |
+| `POSTGRESQL_URL` | 否 | - | PostgreSQL 连接串 |
 
 ### 结构化输出 Schema
 
@@ -387,19 +387,19 @@ class EvaluateOutput(BaseModel):
 
 ---
 
-## 🧪 开发路线图
+## 开发路线图
 
 | Phase | 内容 | 状态 |
 |-------|------|------|
-| **Phase 1** | 基础设施：State 定义、Graph 构建、CLI 交互闭环 | ✅ 完成 |
-| **Phase 2** | RAG 知识库：文档加载、向量化、动态检索追问 | ✅ 完成 |
-| **Phase 3** | 工具调用：代码执行、联网搜索、条件路由 | ✅ 完成 |
-| **Phase 4** | 记忆系统：短期/长期记忆、薄弱点追踪、复盘报告 | ✅ 完成 |
-| **Phase 5** | UI 封装：Streamlit 界面、文件上传、状态面板 | ✅ 完成 |
+| **Phase 1** | 基础设施：State 定义、Graph 构建、CLI 交互闭环 | 已完成 |
+| **Phase 2** | RAG 知识库：文档加载、向量化、动态检索追问 | 已完成 |
+| **Phase 3** | 工具调用：代码执行、联网搜索、条件路由 | 已完成 |
+| **Phase 4** | 记忆系统：短期/长期记忆、薄弱点追踪、复盘报告 | 已完成 |
+| **Phase 5** | UI 封装：Streamlit 界面、文件上传、状态面板 | 已完成 |
 
 ---
 
-## 🚨 避坑指南
+## 避坑指南
 
 1. **State 膨胀问题**：不要把 LLM 的中间思考过程（如 JSON 解析前的原始字符串）塞进 State。State 只保留跨节点必须共享的核心数据。
 
@@ -411,7 +411,7 @@ class EvaluateOutput(BaseModel):
 
 ---
 
-## 📝 简历包装建议
+## 简历包装建议
 
 当你在简历上写这个项目时，**不要只写"使用了 LangGraph"**，请参考以下话术：
 
@@ -425,7 +425,7 @@ class EvaluateOutput(BaseModel):
 
 ---
 
-## 🤝 贡献指南
+## 贡献指南
 
 1. Fork 本仓库
 2. 创建特性分支：`git checkout -b feature/amazing-feature`
@@ -435,10 +435,10 @@ class EvaluateOutput(BaseModel):
 
 ---
 
-## 📄 License
+## License
 
 MIT License
 
 ---
 
-> 项目状态：✅ 核心功能已全部完成，欢迎 Star ⭐ 和 Issue 反馈！
+> 项目状态：核心功能已全部完成，欢迎 Star ⭐ 和 Issue 反馈！

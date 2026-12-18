@@ -4,16 +4,16 @@
 
 ***
 
-# 🚀 项目代号：MockInterview Pro (智能模拟面试官 Agent)
+# 项目代号：MockInterview Pro (智能模拟面试官 Agent)
 
-## 📑 1. 项目概述
+## 1. 项目概述
 **MockInterview Pro** 是一个基于大语言模型的综合型 AI Agent。它不仅能与用户进行多轮模拟面试，还能根据用户的回答动态调整提问策略（追问或提示），在算法环节自动执行代码判题，并在面试结束后结合用户的“历史薄弱点”生成深度的复盘报告。
 
 **核心价值**：完美串联 LangChain、LangGraph、RAG、Tool Calling 和 Memory 五大核心技术，是证明你具备企业级 Agent 开发能力的绝佳作品集。
 
 ---
 
-## 🛠️ 2. 技术栈与依赖
+## 2. 技术栈与依赖
 *   **核心框架**：`langchain`, `langgraph`, `langchain-community`
 *   **大模型**：`langchain-openai` (推荐 GPT-4o-mini 练手) 或 `langchain-ollama` (本地部署 Qwen2.5)
 *   **向量数据库**：`chromadb` (轻量级本地 RAG)
@@ -25,7 +25,7 @@
 
 ---
 
-## 🗺️ 3. 系统架构与状态机设计 (LangGraph)
+## 3. 系统架构与状态机设计 (LangGraph)
 
 本项目的灵魂在于 LangGraph 的状态流转。请在开发前理解以下工作流：
 
@@ -49,11 +49,11 @@ graph TD
 
 ---
 
-## 📅 4. 分阶段开发任务清单 (Task Breakdown)
+## 4. 分阶段开发任务清单 (Task Breakdown)
 
-> 💡 **建议**：在项目管理工具中建立 5 个 Epic/Phase，将以下 Task 逐一勾选。
+>  **建议**：在项目管理工具中建立 5 个 Epic/Phase，将以下 Task 逐一勾选。
 
-### 🟢 Phase 1: 基础设施与状态机骨架 (预计耗时: 1天)
+### Phase 1: 基础设施与状态机骨架 (预计耗时: 1天)
 **目标**：跑通 LangGraph 基础流转与 Human-in-the-loop 中断机制。
 
 *   [x] **Task 1.1**: 初始化 Python 虚拟环境，安装所有核心依赖 (`pip install langchain langgraph langchain-openai chromadb tavily-python streamlit`)。
@@ -63,7 +63,7 @@ graph TD
 *   [ ] **Task 1.5**: **核心难点**：配置 `interrupt_before=["wait_for_user"]`，实现图的中断。编写 CLI 循环代码，实现 `app.invoke()` -> 获取用户输入 -> `app.invoke(Command(resume=user_input))` 的交互闭环。
 *   [ ] **Task 1.6**: **验收**：在终端中能够与 Agent 进行多轮一问一答，Agent 能根据预设逻辑决定继续提问或结束。
 
-### 🟡 Phase 2: RAG 知识库构建与动态提问 (预计耗时: 1.5天)
+### Phase 2: RAG 知识库构建与动态提问 (预计耗时: 1.5天)
 **目标**：让 Agent 具备“读 JD 提问”的能力，摆脱通用大模型的泛泛而谈。
 
 *   [ ] **Task 2.1**: 收集数据：准备 3 份真实的岗位 JD (如 Java后端、Python算法) 和 2 份面经 PDF/TXT。
@@ -73,7 +73,7 @@ graph TD
 *   [ ] **Task 2.5**: 改造 `Depth_Probe` (追问) 节点：根据候选人上一轮的回答，提取关键词，调用 RAG 检索相关深层知识，生成更刁钻的追问。
 *   [ ] **Task 2.6**: **验收**：上传一份“Redis 专家”的 JD，Agent 能够精准提出关于 Redis 集群、持久化机制的专业问题，而不是问“什么是 Redis”。
 
-### 🟠 Phase 3: 工具调用 (Tool Calling) 集成 (预计耗时: 1.5天)
+### Phase 3: 工具调用 (Tool Calling) 集成 (预计耗时: 1.5天)
 **目标**：赋予 Agent “查证”和“判题”的物理外挂。
 
 *   [ ] **Task 3.1**: 定义 `execute_python_code` 工具：使用 `langchain_experimental` 的 Python REPL，限制执行时间，捕获 stdout 和 stderr。
@@ -83,7 +83,7 @@ graph TD
 *   [ ] **Task 3.5**: 添加条件边 (Conditional Edge)：如果评估结果需要调用工具，路由到 `Tool_Execution` 节点；执行完毕后，将工具返回结果作为 `ToolMessage` 追加到 `messages` 中，重新路由回 `Answer_Evaluator`。
 *   [ ] **Task 3.6**: **验收**：在面试中让候选人写一段“快速排序”代码，Agent 能自动调用代码工具运行并指出 Bug；让候选人谈谈“最新的 Rust 异步框架”，Agent 能调用搜索工具查证。
 
-### 🔴 Phase 4: 记忆系统 (Memory) 与最终复盘 (预计耗时: 1天)
+### Phase 4: 记忆系统 (Memory) 与最终复盘 (预计耗时: 1天)
 **目标**：让 Agent 拥有“教练”属性，记住用户的成长轨迹。
 
 *   [ ] **Task 4.1**: 配置 LangGraph 短期记忆：使用 `SqliteSaver` 作为 Checkpointer，确保对话上下文不丢失。
@@ -92,7 +92,7 @@ graph TD
 *   [ ] **Task 4.4**: 实现 `Final_Review` 节点：面试结束时，Prompt 中注入 `weak_points` 列表，要求 LLM 生成一份 Markdown 格式的复盘报告，重点指出反复答错的薄弱点，并给出学习建议。
 *   [ ] **Task 4.5**: **验收**：进行两次模拟面试，第二次面试时，Agent 能在开场白或复盘中体现出对候选人第一次面试薄弱点的记忆。
 
-### 🟣 Phase 5: UI 封装与项目收尾 (预计耗时: 1天)
+### Phase 5: UI 封装与项目收尾 (预计耗时: 1天)
 **目标**：将命令行程序包装成可展示的 Web 产品。
 
 *   [ ] **Task 5.1**: 使用 Streamlit 搭建基础聊天界面 (`st.chat_message`, `st.chat_input`)。
@@ -103,7 +103,7 @@ graph TD
 
 ---
 
-## 💻 5. 核心代码骨架参考
+## 5. 核心代码骨架参考
 
 ### 5.1 State 定义与 Graph 构建
 ```python
@@ -198,7 +198,7 @@ while True:
 
 ---
 
-## 🚨 6. 避坑指南 (必读)
+## 6. 避坑指南 (必读)
 
 1.  **State 膨胀问题**：不要把 LLM 的中间思考过程（如 JSON 解析前的原始字符串）塞进 State。State 只保留跨节点必须共享的核心数据（如 `messages`, `weak_points`）。
 2.  **结构化输出失败**：在 `evaluate` 节点让 LLM 输出评估结果时，**务必**使用 `llm.with_structured_output(EvaluationSchema)`。不要试图用正则去解析 LLM 返回的 Markdown 代码块里的 JSON，一定会出错。
@@ -207,7 +207,7 @@ while True:
 
 ---
 
-## 🌟 7. 简历包装建议 (项目完成后)
+## 7. 简历包装建议 (项目完成后)
 
 当你在简历上写这个项目时，**不要只写“使用了 LangGraph”**，请参考以下话术：
 
@@ -218,7 +218,7 @@ while True:
 
 ---
 
-**👨‍💻 最后的行动指令：**
+**最后的行动指令：**
 不要犹豫，今天先完成 **Phase 1 的 Task 1.1 到 1.3**。只要让终端里打印出第一句面试官的开场白，你就已经成功了一半。祝你开发顺利！
 
 ## 目录
@@ -229,70 +229,70 @@ while True:
 
 你可以直接参考以下目录结构在本地创建文件夹：
 
-### 📂 MockInterview Pro 项目目录结构
+### MockInterview Pro 项目目录结构
 
 ```text
 MockInterview-Pro/
 │
-├── .env                        # 🔒 环境变量配置 (API Keys, 数据库路径等，绝不提交到 Git)
-├── .gitignore                  # 🚫 Git 忽略文件配置 (忽略 .env, vector_db/, __pycache__ 等)
-├── requirements.txt            # 📦 项目依赖清单 (langchain, langgraph, streamlit 等)
-├── README.md                   # 📖 项目说明文档 (包含架构图、运行指南)
-├── main.py                     # 🚀 CLI 主入口 (用于终端命令行交互调试)
+├── .env                        # 环境变量配置 (API Keys, 数据库路径等，绝不提交到 Git)
+├── .gitignore                  # Git 忽略文件配置 (忽略 .env, vector_db/, __pycache__ 等)
+├── requirements.txt            # 项目依赖清单 (langchain, langgraph, streamlit 等)
+├── README.md                   # 项目说明文档 (包含架构图、运行指南)
+├── main.py                     # CLI 主入口 (用于终端命令行交互调试)
 │
-├── data/                       # 📁 原始数据目录 (RAG 知识源)
+├── data/                       # 原始数据目录 (RAG 知识源)
 │   ├── jds/                    # 存放岗位描述 (JD) 的 PDF/TXT 文件
 │   └── interviews/             # 存放面经、技术文档的 PDF/TXT 文件
 │
-├── vector_db/                  # 🗄️ 向量数据库本地持久化目录 (ChromaDB 生成，需加入 .gitignore)
+├── vector_db/                  # 向量数据库本地持久化目录 (ChromaDB 生成，需加入 .gitignore)
 │
-├── app/                        # 💻 核心业务代码目录 (Core Logic)
+├── app/                        # 核心业务代码目录 (Core Logic)
 │   ├── __init__.py
-│   ├── config.py               # ⚙️ 全局配置 (加载 .env，初始化 LLM、Embeddings 模型实例)
-│   ├── state.py                # 🧠 LangGraph 状态定义 (InterviewState TypedDict)
+│   ├── config.py               # 全局配置 (加载 .env，初始化 LLM、Embeddings 模型实例)
+│   ├── state.py                # LangGraph 状态定义 (InterviewState TypedDict)
 │   │
-│   ├── prompts/                # 📝 Prompt 模板目录 (实现 Prompt 与代码分离，方便迭代)
+│   ├── prompts/                # Prompt 模板目录 (实现 Prompt 与代码分离，方便迭代)
 │   │   ├── __init__.py
 │   │   ├── init_prompt.py      # 初始化/开场白 Prompt
 │   │   ├── evaluate_prompt.py  # 评估回答质量的 Prompt (含结构化输出 Schema)
 │   │   └── review_prompt.py    # 最终复盘报告的 Prompt
 │   │
-│   ├── nodes/                  # 🧩 LangGraph 节点逻辑目录 (避免 graph.py 变成几千行的上帝文件)
+│   ├── nodes/                  # LangGraph 节点逻辑目录 (避免 graph.py 变成几千行的上帝文件)
 │   │   ├── __init__.py
 │   │   ├── init_node.py        # 解析 JD，生成面试计划
 │   │   ├── evaluate_node.py    # 评估回答，决定路由 (追问/换题/调工具/结束)
 │   │   ├── probe_node.py       # 深度追问节点 (结合 RAG)
 │   │   └── review_node.py      # 生成最终复盘报告
 │   │
-│   ├── tools/                  # 🛠️ 自定义工具目录 (Tool Calling)
+│   ├── tools/                  # 自定义工具目录 (Tool Calling)
 │   │   ├── __init__.py
 │   │   ├── code_executor.py    # Python 代码执行工具 (封装 REPL)
 │   │   └── web_search.py       # 联网搜索工具 (封装 Tavily API)
 │   │
-│   ├── rag/                    # 📚 RAG 知识库管理目录
+│   ├── rag/                    # RAG 知识库管理目录
 │   │   ├── __init__.py
 │   │   ├── ingest.py           # 文档加载、切分、向量化入库逻辑
 │   │   └── retriever.py        # 检索器封装 (根据 Query 动态检索)
 │   │
-│   ├── memory/                 # 💾 记忆管理目录
+│   ├── memory/                 # 记忆管理目录
 │   │   ├── __init__.py
 │   │   └── long_term.py        # 长期记忆管理 (读写 SQLite/JSON，管理 weak_points)
 │   │
-│   ├── graph.py                # 🕸️ LangGraph 核心编排 (定义节点、边、条件路由、编译 Graph)
+│   ├── graph.py                # LangGraph 核心编排 (定义节点、边、条件路由、编译 Graph)
 │   │
-│   └── ui/                     # 🎨 前端 UI 目录
+│   └── ui/                     # 前端 UI 目录
 │       ├── __init__.py
 │       ├── streamlit_app.py    # Streamlit 主程序 (聊天界面、文件上传)
 │       └── components.py       # 自定义 UI 组件 (如：折叠面板展示 Agent 思考过程)
 │
-└── tests/                      # 🧪 单元测试目录 (可选，但推荐)
+└── tests/                      # 单元测试目录 (可选，但推荐)
     ├── test_tools.py           # 测试代码执行和搜索工具是否正常
     └── test_rag.py             # 测试 RAG 检索结果是否准确
 ```
 
 ---
 
-### 💡 核心目录设计说明（为什么这么分？）
+### 核心目录设计说明（为什么这么分？）
 
 #### 1. 为什么要把 `prompts/` 单独拎出来？
 *   **痛点**：新手常把几百字的 Prompt 直接写在 Python 代码的字符串里，导致代码又长又乱，且修改 Prompt 需要重启服务。
@@ -307,7 +307,7 @@ MockInterview-Pro/
 
 ---
 
-### 🚀 运行与调试指南
+### 运行与调试指南
 
 按照这个目录结构，你的日常开发流程将非常顺畅：
 
@@ -346,7 +346,7 @@ streamlit run app/ui/streamlit_app.py
 
 ---
 
-### ⚠️ 新手极易踩坑的 `.gitignore` 配置
+### 新手极易踩坑的 `.gitignore` 配置
 
 既然你要做项目管理和后续展示，**千万不要把敏感信息和冗余文件传到 GitHub**。请确保你的 `.gitignore` 包含以下内容：
 
@@ -379,6 +379,6 @@ Thumbs.db
 
 ---
 
-**👨‍💻 下一步行动建议：**
+**下一步行动建议：**
 你现在可以打开终端，使用 `mkdir` 命令把上述目录结构建出来，并创建好空的 `__init__.py` 和 `.env` 文件。
 **看着这个整齐的目录结构，你的“架构师”思维就已经建立起来了。** 接下来，就是往 `app/config.py` 和 `app/state.py` 里填充第一行代码了。加油！

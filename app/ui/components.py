@@ -15,13 +15,13 @@ def render_sidebar(state: dict):
     current_stage = state.get("current_stage", "未开始")
     st.sidebar.subheader("当前阶段")
     stage_map = {
-        "init": "📄 初始化",
-        "ask": "❓ 提问中",
-        "evaluate": "📊 评估中",
-        "probe": "🔍 深度追问",
-        "review": "📋 生成复盘",
-        "tools": "🛠️ 执行工具",
-        "finish": "✅ 已结束",
+        "init": "初始化",
+        "ask": "提问中",
+        "evaluate": "评估中",
+        "probe": "深度追问",
+        "review": "生成复盘",
+        "tools": "执行工具",
+        "finish": "已结束",
     }
     st.sidebar.info(stage_map.get(current_stage, current_stage))
 
@@ -36,21 +36,21 @@ def render_sidebar(state: dict):
     # 薄弱知识点
     weak_points = state.get("weak_points", [])
     if weak_points:
-        st.sidebar.subheader("📌 本场薄弱知识点")
+        st.sidebar.subheader("本场薄弱知识点")
         for wp in weak_points:
             st.sidebar.warning(f"• {wp}")
 
     # 跨会话历史薄弱点（长期记忆）
     historical_wps = state.get("historical_weak_points", [])
     if historical_wps:
-        with st.sidebar.expander("🧠 历史薄弱点记忆", expanded=False):
+        with st.sidebar.expander("历史薄弱点记忆", expanded=False):
             for wp in historical_wps:
                 st.caption(f"• {wp}")
 
     # Agent 思考与工具调用日志
     tool_logs = state.get("tool_logs", [])
     if tool_logs:
-        with st.sidebar.expander(f"🛠️ Agent 思考与工具日志 ({len(tool_logs)})", expanded=True):
+        with st.sidebar.expander(f"Agent 思考与工具日志 ({len(tool_logs)})", expanded=True):
             for entry in reversed(tool_logs[-10:]):
                 st.markdown(f"**[{entry.get('time', '')}] {entry.get('action', '')}**")
                 if entry.get("detail"):
@@ -59,10 +59,10 @@ def render_sidebar(state: dict):
 
     # 面试问题计划（可折叠）
     if plan:
-        with st.sidebar.expander("📋 面试问题计划", expanded=False):
+        with st.sidebar.expander("面试问题计划", expanded=False):
             for i, q in enumerate(plan):
                 done = i < idx
-                prefix = "✅" if done else "⏳"
+                prefix = "[已完成]" if done else "[待提问]"
                 st.markdown(f"{prefix} **Q{i + 1}**: {q}")
 
     # 消息统计
@@ -121,7 +121,7 @@ def render_file_uploader(
             content = uploaded_file.getvalue().decode("utf-8", errors="ignore")
 
         if allow_rag_sync and content.strip():
-            if st.button("📚 同步该文档到 RAG 知识库", key=f"sync_to_rag_{key}"):
+            if st.button("同步该文档到 RAG 知识库", key=f"sync_to_rag_{key}"):
                 try:
                     from app.rag.ingest import RAGIngestor
 
@@ -143,7 +143,7 @@ def render_history_panel():
     """
     history = st.session_state.get("interview_history", [])
 
-    with st.sidebar.expander("📜 历史面试记录", expanded=False):
+    with st.sidebar.expander("历史面试记录", expanded=False):
         if not history:
             st.caption("暂无历史记录")
             return
@@ -168,23 +168,23 @@ def _render_history_detail(record: dict):
     """
     with st.sidebar.container():
         st.sidebar.markdown("---")
-        st.sidebar.markdown(f"### 📖 历史对话 #{record.get('id', '?')}")
-        st.sidebar.caption(f"📅 {record.get('date', '')}")
-        st.sidebar.caption(f"📄 {record.get('jd_summary', '')}")
+        st.sidebar.markdown(f"### 历史对话 #{record.get('id', '?')}")
+        st.sidebar.caption(f"时间: {record.get('date', '')}")
+        st.sidebar.caption(f"JD: {record.get('jd_summary', '')}")
 
         if record.get("weak_points"):
-            with st.sidebar.expander("📌 薄弱知识点"):
+            with st.sidebar.expander("薄弱知识点"):
                 for wp in record["weak_points"]:
                     st.sidebar.warning(f"• {wp}")
 
         # 展开查看完整对话
-        with st.sidebar.expander("💬 查看完整对话", expanded=False):
+        with st.sidebar.expander("查看完整对话", expanded=False):
             msgs = record.get("messages", [])
             for role, content in msgs:
                 if role == "user":
-                    st.markdown(f"**🧑 你**: {content[:200]}{'...' if len(content) > 200 else ''}")
+                    st.markdown(f"**你**: {content[:200]}{'...' if len(content) > 200 else ''}")
                 else:
-                    st.markdown(f"**🤖 面试官**: {content[:200]}{'...' if len(content) > 200 else ''}")
+                    st.markdown(f"**面试官**: {content[:200]}{'...' if len(content) > 200 else ''}")
                 st.markdown("---")
 
         if st.button("关闭", key=f"close_history_{record.get('id', '')}"):

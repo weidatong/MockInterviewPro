@@ -53,12 +53,12 @@ def init_session():
 
 
 _NODE_LABELS = {
-    "init": "📄 正在解析 JD / 简历并生成面试计划...",
-    "ask": "❓ 正在组织面试问题...",
-    "evaluate": "📊 正在评估你的回答...",
-    "tools": "🛠️ 正在调用外部工具验证...",
-    "probe": "🔍 正在检索知识库并生成深度追问...",
-    "review": "📋 正在生成面试复盘报告...",
+    "init": "正在解析 JD / 简历并生成面试计划...",
+    "ask": "正在组织面试问题...",
+    "evaluate": "正在评估你的回答...",
+    "tools": "正在调用外部工具验证...",
+    "probe": "正在检索知识库并生成深度追问...",
+    "review": "正在生成面试复盘报告...",
 }
 
 
@@ -231,11 +231,11 @@ def render_history_view():
 
     record = history[idx]
     st.markdown("---")
-    st.markdown(f"## 📖 历史对话 #{record['id']}")
-    st.caption(f"📅 {record['date']}  |  📄 {record['jd_summary']}")
+    st.markdown(f"## 历史对话 #{record['id']}")
+    st.caption(f"时间: {record['date']}  |  JD: {record['jd_summary']}")
 
     if record.get("weak_points"):
-        with st.expander("📌 薄弱知识点"):
+        with st.expander("薄弱知识点"):
             for wp in record["weak_points"]:
                 st.warning(f"• {wp}")
 
@@ -250,7 +250,7 @@ def render_history_view():
 
 
 # ==== 页面主体 ====
-st.set_page_config(page_title="MockInterview Pro", page_icon="🎯", layout="wide")
+st.set_page_config(page_title="MockInterview Pro", layout="wide")
 st.title("MockInterview Pro - 智能模拟面试官")
 
 init_session()
@@ -259,7 +259,7 @@ init_session()
 with st.sidebar:
     # 退出面试按钮（只在面试进行中显示）
     if st.session_state.interview_started and not st.session_state.interview_finished:
-        if st.button("🚪 退出面试", type="secondary", use_container_width=True):
+        if st.button("退出面试", type="secondary", use_container_width=True):
             do_quit_interview()
             st.rerun()
 
@@ -301,7 +301,7 @@ elif st.session_state.cached_messages:
 
     elif st.session_state.interview_finished:
         st.success("面试已结束！")
-        if st.button("🔄 重新开始"):
+        if st.button("重新开始"):
             for key in list(st.session_state.keys()):
                 del st.session_state[key]
             st.rerun()
@@ -318,7 +318,7 @@ elif st.session_state.cached_messages:
 # 面试未开始 → 欢迎界面
 elif not st.session_state.interview_started:
     st.markdown("""
-    ## 欢迎使用 MockInterview Pro 👋
+    ## 欢迎使用 MockInterview Pro
 
     请提供岗位描述（JD，必填）和个人简历（可选），开始高度定制化的模拟面试。
 
@@ -329,7 +329,7 @@ elif not st.session_state.interview_started:
 
     col_jd, col_resume = st.columns(2)
     with col_jd:
-        st.subheader("📄 岗位描述 (JD) *")
+        st.subheader("岗位描述 (JD) *")
         uploaded_jd = render_file_uploader(
             label="上传 JD 文件 (PDF/TXT/MD)",
             key="jd_uploader",
@@ -347,7 +347,7 @@ elif not st.session_state.interview_started:
         )
 
     with col_resume:
-        st.subheader("👤 个人简历 (可选)")
+        st.subheader("个人简历 (可选)")
         uploaded_resume = render_file_uploader(
             label="上传简历文件 (PDF/TXT/MD)",
             key="resume_uploader",
@@ -364,7 +364,7 @@ elif not st.session_state.interview_started:
             key="resume_input_area",
         )
 
-    if st.button("🚀 开始面试", type="primary", disabled=not jd_input.strip()):
+    if st.button("开始面试", type="primary", disabled=not jd_input.strip()):
         if jd_input.strip():
             st.session_state.jd_text = jd_input.strip()
             st.session_state.resume_text = resume_input.strip()

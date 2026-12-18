@@ -40,7 +40,7 @@ def interview_init_node(state: InterviewState):
 
     if historical_wps:
         wp_preview = "、".join(historical_wps[:5])
-        greeting += f"\n\n📌 结合你过往面试记录中的薄弱知识点（{wp_preview}），本次面试会重点关注相关掌握情况。"
+        greeting += f"\n\n结合你过往面试记录中的薄弱知识点（{wp_preview}），本次面试会重点关注相关掌握情况。"
 
     detail_parts = []
     if resume_text:

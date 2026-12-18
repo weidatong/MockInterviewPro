@@ -54,7 +54,7 @@ def review_node(state: InterviewState):
         save_session_weak_points(weak_points)
 
     return {
-        "messages": [AIMessage(content=f"## 📋 面试复盘报告\n\n{report_content}")],
+        "messages": [AIMessage(content=f"## 面试复盘报告\n\n{report_content}")],
         "current_stage": "review",
     }
 
