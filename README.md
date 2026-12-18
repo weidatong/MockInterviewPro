@@ -399,32 +399,6 @@ class EvaluateOutput(BaseModel):
 
 ---
 
-## 避坑指南
-
-1. **State 膨胀问题**：不要把 LLM 的中间思考过程（如 JSON 解析前的原始字符串）塞进 State。State 只保留跨节点必须共享的核心数据。
-
-2. **结构化输出失败**：在 evaluate 节点让 LLM 输出评估结果时，**务必**使用 `llm.with_structured_output(EvaluationSchema)`。不要试图用正则去解析 LLM 返回的 Markdown 代码块里的 JSON，一定会出错。
-
-3. **工具死循环**：如果工具返回的结果不符合预期，Agent 可能会疯狂重复调用同一个工具。**解决办法**：在 Prompt 中明确限制"最多调用 2 次工具"，或在 LangGraph 中设置 `recursion_limit`。
-
-4. **Token 消耗过快**：多轮面试会导致上下文极长。建议在 evaluate 节点中，定期使用一个小模型对历史 messages 进行 Summary（摘要），替换掉早期的详细对话。
-
----
-
-## 简历包装建议
-
-当你在简历上写这个项目时，**不要只写"使用了 LangGraph"**，请参考以下话术：
-
-- **架构设计**："基于 LangGraph 设计了包含 5 个核心节点的状态机，利用 `interrupt` 机制实现了 Human-in-the-loop 的多轮面试交互，解决了传统 Chain 无法动态调整流程的痛点。"
-
-- **RAG 结合**："摒弃了静态 RAG，设计了动态检索策略。在深挖环节（Depth_Probe），根据候选人回答实时生成 Query 检索向量库，实现了'千人千面'的压力面试。"
-
-- **记忆系统**："设计了双轨记忆系统。短期记忆基于 InMemorySaver 维持上下文，长期记忆通过自定义 State 动态记录候选人薄弱知识点，并在最终复盘节点（Final_Review）进行针对性反馈。"
-
-- **工具编排**："集成了代码执行与联网搜索工具，通过 LangGraph 的条件边（Conditional Edges）实现了基于回答质量的动态工具路由，提升了面试评估的客观性。"
-
----
-
 ## 贡献指南
 
 1. Fork 本仓库
