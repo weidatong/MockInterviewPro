@@ -42,6 +42,46 @@ class TestCodeExecutor(unittest.TestCase):
         self.assertTrue(res["success"])
         self.assertEqual(res["stdout"].strip(), "6")
 
+    def test_blocks_subclass_reflection(self):
+        """T04：必须拦截通过对象模型反射绕过沙箱"""
+        res = execute_python_code.invoke({"code": "print(().__class__.__base__.__subclasses__())"})
+        self.assertFalse(res["success"])
+        self.assertIn("安全限制", res["error"])
+
+    def test_blocks_getattr_builtins_import(self):
+        """T04：必须拦截 getattr(__builtins__, '__import__') 逃逸"""
+        res = execute_python_code.invoke({"code": 'getattr(__builtins__, "__import__")("os")'})
+        self.assertFalse(res["success"])
+        self.assertIn("安全限制", res["error"])
+
+    def test_blocks_dunder_import_string(self):
+        """T04：拦截通过字符串访问 dunder 属性的反射写法"""
+        res = execute_python_code.invoke({"code": 'x = getattr(object, "__class__")\nprint(x)'})
+        self.assertFalse(res["success"])
+        self.assertIn("安全限制", res["error"])
+
+    def test_allows_class_recursion_and_whitelisted_stdlib(self):
+        """T04：正常算法代码（类定义、递归、collections/heapq/math）应正常通过"""
+        code = (
+            "import math\n"
+            "import heapq\n"
+            "from collections import deque\n"
+            "class Solver:\n"
+            "    def fact(self, n):\n"
+            "        return 1 if n <= 1 else n * self.fact(n - 1)\n"
+            "print(Solver().fact(5), math.gcd(12, 18), heapq.nsmallest(2, [3, 1, 2]), list(deque([1, 2])))\n"
+        )
+        res = execute_python_code.invoke({"code": code})
+        self.assertTrue(res["success"], res.get("error"))
+        self.assertEqual(res["stdout"].strip(), "120 6 [1, 2] [1, 2]")
+
+    def test_stdout_is_truncated(self):
+        """T04：限制 stdout 最大捕获长度，避免无限输出撑爆内存"""
+        res = execute_python_code.invoke({"code": "print('a' * 20000)"})
+        self.assertTrue(res["success"])
+        self.assertLessEqual(len(res["stdout"]), 10200)
+        self.assertIn("截断", res["stdout"])
+
 
 class TestWebSearch(unittest.TestCase):
     @patch("app.tools.web_search.get_tavily_api_key", return_value=None)

@@ -12,12 +12,15 @@ PROBE_SYSTEM_PROMPT = """你是一位经验丰富的面试官，擅长通过追�
 3. 问题要具体、有场景感，避免过于抽象
 4. 只输出追问问题本身，不要输出其他内容
 5. 注意对话历史中已经问过的追问，不要重复提问
+6. 追问深度应与面试难度匹配，语气符合面试风格
 """
 
 PROBE_HUMAN_TEMPLATE = """原问题：{question}
+当前问题：{active_question}
 候选人回答：{answer}
 暴露的薄弱点：{weak_points}
 相关知识点：{knowledge_points}
+面试难度：{difficulty}；面试风格：{interview_style}
 
 对话历史（之前的追问与回答）：
 {conversation_history}

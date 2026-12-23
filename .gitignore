@@ -222,8 +222,11 @@ vector_db/
 chroma.sqlite3
 interview_memory.db
 data/interview_checkpoints.db*
+data/interview_sessions.db*
 data/weak_points_memory.json
+volumes/
 .claude/
+.workbuddy-ai/
 .idea/
 *.swp
 Thumbs.db

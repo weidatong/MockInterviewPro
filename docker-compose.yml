@@ -1,0 +1,109 @@
+# MockInterview Pro 一键部署基础设施编排
+#
+# 快速启动：
+#   docker compose up -d
+#
+# 说明：
+# - postgres：自动初始化 mockinterview_pro 数据库（与 .example.env 中的 POSTGRESQL_URL 对应）
+# - milvus：standalone 模式（依赖 etcd + minio），对外暴露 19530 端口
+# - Ollama：用于本地 Embedding 模型（qwen3-embedding:8b），默认不纳入编排，按下方注释二选一接入
+
+services:
+  postgres:
+    container_name: mockinterview-postgres
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: langchain_user
+      POSTGRES_PASSWORD: abcd1234
+      POSTGRES_DB: mockinterview_pro
+    ports:
+      - "5432:5432"
+    volumes:
+      - ./volumes/postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U langchain_user -d mockinterview_pro"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  etcd:
+    container_name: mockinterview-milvus-etcd
+    image: quay.io/coreos/etcd:v3.5.5
+    restart: unless-stopped
+    environment:
+      ETCD_AUTO_COMPACTION_MODE: revision
+      ETCD_AUTO_COMPACTION_RETENTION: "1000"
+      ETCD_QUOTA_BACKEND_BYTES: "4294967296"
+      ETCD_SNAPSHOT_COUNT: "50000"
+    volumes:
+      - ./volumes/etcd:/etcd
+    command: etcd -advertise-client-urls=http://127.0.0.1:2379 -listen-client-urls http://0.0.0.0:2379 --data-dir /etcd
+    healthcheck:
+      test: ["CMD", "etcdctl", "endpoint", "health"]
+      interval: 30s
+      timeout: 20s
+      retries: 3
+
+  minio:
+    container_name: mockinterview-milvus-minio
+    image: minio/minio:RELEASE.2023-03-20T20-16-18Z
+    restart: unless-stopped
+    environment:
+      MINIO_ACCESS_KEY: minioadmin
+      MINIO_SECRET_KEY: minioadmin
+    ports:
+      - "9001:9001"
+      - "9000:9000"
+    volumes:
+      - ./volumes/minio:/minio_data
+    command: minio server /minio_data --console-address ":9001"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 30s
+      timeout: 20s
+      retries: 3
+
+  milvus:
+    container_name: mockinterview-milvus
+    image: milvusdb/milvus:v2.4.15
+    restart: unless-stopped
+    command: ["milvus", "run", "standalone"]
+    security_opt:
+      - seccomp:unconfined
+    environment:
+      ETCD_ENDPOINTS: etcd:2379
+      MINIO_ADDRESS: minio:9000
+    volumes:
+      - ./volumes/milvus:/var/lib/milvus
+    ports:
+      - "19530:19530"
+      - "9091:9091"
+    depends_on:
+      - etcd
+      - minio
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9091/healthz"]
+      interval: 30s
+      start_period: 90s
+      timeout: 20s
+      retries: 3
+
+  # ===== Ollama 接入方式（二选一） =====
+  #
+  # 方式 A：宿主机原生运行（推荐，便于直接使用 GPU）
+  #   ollama pull qwen3-embedding:8b
+  #   ollama serve
+  #   此时 .env 中保持 EMBEDDING_HOST=http://localhost:11434 即可。
+  #
+  # 方式 B：容器化运行（取消下方注释后执行 docker compose up -d ollama）
+  # ollama:
+  #   container_name: mockinterview-ollama
+  #   image: ollama/ollama:latest
+  #   restart: unless-stopped
+  #   ports:
+  #     - "11434:11434"
+  #   volumes:
+  #     - ./volumes/ollama:/root/.ollama
+  #   # 启动后需进入容器拉取模型：
+  #   # docker exec -it mockinterview-ollama ollama pull qwen3-embedding:8b

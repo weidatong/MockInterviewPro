@@ -1,17 +1,84 @@
 """
-Python 代码执行工具 (子进程沙箱 + 超时保护)
+Python 代码执行工具 (AST 静态检查 + 子进程沙箱 + 超时保护)
 
-在独立子进程中安全执行候选人提交的 Python 代码，支持超时终止与受限内置函数/模块白名单。
+在独立子进程中安全执行候选人提交的 Python 代码，支持：
+- AST 静态安全检查（拦截 dunder 反射属性与 eval/exec/getattr 等危险调用）
+- 受限内置函数与模块白名单
+- stdout / stderr 输出长度截断
+- 隔离模式 (-I) 子进程 + 超时终止
 """
+import ast
 import json
 import re
 import subprocess
 import sys
-from typing import Any, Dict
+from typing import Any, Dict, Optional
 
 from langchain_core.tools import tool
 
 DEFAULT_TIMEOUT_SECONDS = 5
+MAX_OUTPUT_CHARS = 10000
+
+# 禁止在候选人代码中出现的危险名称
+_FORBIDDEN_NAMES = {
+    "eval",
+    "exec",
+    "compile",
+    "open",
+    "__import__",
+    "getattr",
+    "setattr",
+    "delattr",
+    "globals",
+    "locals",
+    "vars",
+    "input",
+    "breakpoint",
+    "memoryview",
+    "__builtins__",
+    "__loader__",
+    "__spec__",
+    "__package__",
+}
+
+# 允许保留的 dunder 名称（常见于 if __name__ == "__main__"）
+_ALLOWED_DUNDER_NAMES = {"__name__"}
+_ALLOWED_DUNDER_STRINGS = {"__name__", "__main__"}
+
+
+def validate_code_safety(code: str) -> Optional[str]:
+    """
+    AST 静态安全检查。
+    :return: 违规时返回错误信息（以「安全限制：」开头），安全时返回 None
+    """
+    try:
+        tree = ast.parse(code)
+    except SyntaxError:
+        # 语法错误交给沙箱统一报 SyntaxError，保持原有错误提示
+        return None
+
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Attribute):
+            attr = node.attr
+            if attr.startswith("__") and attr.endswith("__") and attr not in _ALLOWED_DUNDER_NAMES:
+                return f"安全限制：禁止访问敏感属性 '{attr}'"
+        elif isinstance(node, ast.Name):
+            name = node.id
+            if name in _FORBIDDEN_NAMES:
+                return f"安全限制：禁止使用敏感名称 '{name}'"
+            if name.startswith("__") and name.endswith("__") and name not in _ALLOWED_DUNDER_NAMES:
+                return f"安全限制：禁止使用敏感名称 '{name}'"
+        elif isinstance(node, ast.Constant) and isinstance(node.value, str):
+            value = node.value
+            if (
+                value.startswith("__")
+                and value.endswith("__")
+                and value not in _ALLOWED_DUNDER_STRINGS
+            ):
+                return f"安全限制：禁止使用敏感字符串 '{value}'"
+
+    return None
+
 
 _SANDBOX_RUNNER = r"""
 import io
@@ -25,11 +92,54 @@ ALLOWED_MODULES = {
     "datetime", "copy", "operator", "decimal", "fractions",
 }
 
+MAX_OUTPUT_CHARS = 10000
+
+
 def _safe_import(name, globals=None, locals=None, fromlist=(), level=0):
     root_mod = name.split(".")[0]
     if root_mod not in ALLOWED_MODULES:
         raise ImportError(f"安全限制：不允许导入模块 '{name}'")
     return __import__(name, globals, locals, fromlist, level)
+
+
+class _LimitedBuffer:
+    # 限制最大捕获长度的输出缓冲区，避免无限 print 撑爆内存
+
+    def __init__(self, limit=MAX_OUTPUT_CHARS):
+        self._limit = limit
+        self._parts = []
+        self._size = 0
+        self.truncated = False
+
+    def write(self, s):
+        if not isinstance(s, str):
+            s = str(s)
+        if self._size >= self._limit:
+            self.truncated = True
+            return len(s)
+        remaining = self._limit - self._size
+        if len(s) > remaining:
+            s = s[:remaining]
+            self.truncated = True
+        self._parts.append(s)
+        self._size += len(s)
+        return len(s)
+
+    def flush(self):
+        pass
+
+    def isatty(self):
+        return False
+
+    def writable(self):
+        return True
+
+    def getvalue(self):
+        text = "".join(self._parts)
+        if self.truncated:
+            text += f"\n...[输出已截断，超过 {self._limit} 字符]"
+        return text
+
 
 SAFE_BUILTINS = {
     "print": print,
@@ -67,10 +177,6 @@ SAFE_BUILTINS = {
     "repr": repr,
     "isinstance": isinstance,
     "issubclass": issubclass,
-    "type": type,
-    "hasattr": hasattr,
-    "getattr": getattr,
-    "setattr": setattr,
     "Exception": Exception,
     "ValueError": ValueError,
     "TypeError": TypeError,
@@ -90,8 +196,8 @@ SAFE_BUILTINS = {
 }
 
 code = sys.stdin.read()
-stdout_buf = io.StringIO()
-stderr_buf = io.StringIO()
+stdout_buf = _LimitedBuffer(MAX_OUTPUT_CHARS)
+stderr_buf = _LimitedBuffer(MAX_OUTPUT_CHARS)
 old_stdout, old_stderr = sys.stdout, sys.stderr
 sys.stdout, sys.stderr = stdout_buf, stderr_buf
 
@@ -102,14 +208,14 @@ try:
     res["success"] = True
 except Exception as e:
     res["error"] = f"{type(e).__name__}: {e}"
-    res["stderr"] = traceback.format_exc()
+    res["stderr"] = traceback.format_exc()[:4000]
 finally:
     sys.stdout, sys.stderr = old_stdout, old_stderr
     res["stdout"] = stdout_buf.getvalue()
     if stderr_buf.getvalue():
         res["stderr"] += stderr_buf.getvalue()
 
-print(json.dumps(res, ensure_ascii=False))
+print(json.dumps(res, ensure_ascii=True))
 """
 
 
@@ -140,9 +246,15 @@ def execute_python_code(code: str, timeout: int = DEFAULT_TIMEOUT_SECONDS) -> Di
     if not cleaned_code:
         return {"success": False, "stdout": "", "stderr": "", "error": "未检测到可执行的代码"}
 
+    # 1) AST 静态安全检查（在启动子进程之前拦截）
+    safety_error = validate_code_safety(cleaned_code)
+    if safety_error:
+        return {"success": False, "stdout": "", "stderr": "", "error": safety_error}
+
     try:
+        # 2) 使用 -I 隔离模式启动子进程，避免加载用户目录或当前工作目录的恶意模块
         proc = subprocess.run(
-            [sys.executable, "-c", _SANDBOX_RUNNER],
+            [sys.executable, "-I", "-c", _SANDBOX_RUNNER],
             input=cleaned_code,
             capture_output=True,
             text=True,

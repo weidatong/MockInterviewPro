@@ -2,7 +2,7 @@
 name = "mockinterviewpro"
 version = "0.1.0"
 description = "基于 LangGraph 的智能模拟面试官 Agent"
-requires-python = ">=3.14"
+requires-python = ">=3.11"
 dependencies = [
     "aioconsole>=0.8.2",
     "aiosqlite>=0.22.1",

@@ -1,23 +1,29 @@
 """
-LangGraph 核心编排 (定义节点、边、条件路由、编译 Graph)
+LangGraph 核心编排 (定义节点、边、条件路由、编译 Graph) 与 CLI 入口
 """
-from datetime import datetime
 import os
 import sqlite3
 import uuid
+from datetime import datetime
 
-from langchain_core.messages import HumanMessage, ToolMessage
+from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.graph import StateGraph, END
 
-from app.config import CHECKPOINT_DB_PATH
-from app.nodes.init_node import interview_init_node, ask_question_node
+from app.config import CHECKPOINT_DB_PATH, DEFAULT_USER_ID
+from app.logger import get_logger
 from app.nodes.evaluate_node import evaluate_answer_node, route_after_evaluation
+from app.nodes.hint_node import hint_node
+from app.nodes.init_node import interview_init_node, ask_question_node
 from app.nodes.probe_node import probe_node
 from app.nodes.review_node import review_node
 from app.state import InterviewState
 from app.tools.code_executor import execute_python_code, extract_python_code
 from app.tools.web_search import search_from_web
+
+logger = get_logger(__name__)
+
+_READY_MESSAGE = "你好，我准备好了，请开始面试。"
 
 
 def tool_execution_node(state: InterviewState):
@@ -97,6 +103,7 @@ def build_interview_graph() -> StateGraph:
     workflow.add_node("ask", ask_question_node)
     workflow.add_node("evaluate", evaluate_answer_node)
     workflow.add_node("probe", probe_node)
+    workflow.add_node("hint", hint_node)
     workflow.add_node("tools", tool_execution_node)
     workflow.add_node("review", review_node)
 
@@ -113,14 +120,16 @@ def build_interview_graph() -> StateGraph:
         route_after_evaluation,
         {
             "ask": "ask",          # 回答合格 → 下一题
-            "probe": "probe",      # 需要深挖 → 追问
+            "probe": "probe",      # 回答浅显 → 深度追问
+            "hint": "hint",        # 回答不佳 → 提示与降维引导
             "tools": "tools",      # 需要调工具 → 执行工具
             "review": "review",    # 面试完成 → 复盘
         }
     )
 
-    # probe / tools 执行完回到 evaluate
+    # probe / hint / tools 执行完回到 evaluate
     workflow.add_edge("probe", "evaluate")
+    workflow.add_edge("hint", "evaluate")
     workflow.add_edge("tools", "evaluate")
 
     # review 完成后结束
@@ -140,8 +149,8 @@ def _create_checkpointer(use_sqlite: bool = True):
                 os.makedirs(db_dir, exist_ok=True)
             conn = sqlite3.connect(CHECKPOINT_DB_PATH, check_same_thread=False)
             return SqliteSaver(conn)
-        except Exception:
-            pass
+        except Exception as e:
+            logger.warning("SqliteSaver 初始化失败，降级为 InMemorySaver: %s", e)
     return InMemorySaver()
 
 
@@ -149,9 +158,124 @@ def compile_graph(workflow: StateGraph, use_sqlite: bool = True):
     """编译图，配置 checkpointer 和中断"""
     app = workflow.compile(
         checkpointer=_create_checkpointer(use_sqlite=use_sqlite),
-        interrupt_after=["ask", "probe"],  # 在 ask 或 probe 之后中断，等待用户输入
+        interrupt_after=["ask", "probe", "hint"],  # 在 ask / probe / hint 之后中断，等待用户输入
     )
     return app
+
+
+# ===== CLI 输入辅助函数 =====
+
+def read_multiline_input(prompt: str, input_func=input, end_marker: str = "END") -> str:
+    """
+    读取多行输入：输入单独一行 END 或空行结束。
+    :param prompt: 首次输入时的提示文案
+    :param input_func: 输入函数（默认内置 input，便于单元测试注入）
+    :param end_marker: 结束标记
+    :return: 合并后的多行文本
+    """
+    lines = []
+    first = True
+    while True:
+        line = input_func(prompt if first else "")
+        first = False
+        stripped = (line or "").strip()
+        if stripped == end_marker:
+            break
+        if stripped == "":
+            break
+        lines.append((line or "").rstrip())
+    return "\n".join(lines).strip()
+
+
+def read_text_file(file_path: str) -> str:
+    """读取本地文本文件（txt/md/pdf），失败时抛出异常"""
+    lower = file_path.lower()
+    if lower.endswith(".pdf"):
+        from langchain_community.document_loaders import PDFPlumberLoader
+
+        docs = PDFPlumberLoader(file_path).load()
+        return "\n".join(d.page_content for d in docs).strip()
+    with open(file_path, "r", encoding="utf-8") as f:
+        return f.read().strip()
+
+
+def resolve_input_text(raw: str) -> str:
+    """
+    若输入是本地存在的文件路径（单行），则读取文件内容；否则原样返回文本。
+    """
+    text = (raw or "").strip()
+    if not text:
+        return ""
+    if "\n" not in text and len(text) < 500 and os.path.isfile(text):
+        return read_text_file(text)
+    return text
+
+
+def prompt_for_jd(input_func=input) -> str:
+    """CLI 获取 JD：支持多行粘贴、END/空行结束、或直接输入本地文件路径"""
+    while True:
+        raw = read_multiline_input(
+            "请输入 JD（支持粘贴多行，输入 END 或单独空行结束；也可直接输入本地文件路径，如 data/jds/Python开发工程师.txt）：",
+            input_func=input_func,
+        )
+        text = resolve_input_text(raw)
+        if text:
+            return text
+        print("JD 不能为空，请重新输入。")
+
+
+def prompt_for_resume(input_func=input) -> str:
+    """CLI 获取可选简历：直接回车 / END 跳过，或输入本地文件路径"""
+    raw = read_multiline_input(
+        "请输入个人简历（可选，直接回车或输入 END 跳过；也可直接输入本地文件路径）：",
+        input_func=input_func,
+    )
+    return resolve_input_text(raw)
+
+
+def save_cli_history(state_values: dict, jd: str, user_id: str = DEFAULT_USER_ID) -> bool:
+    """
+    面试正常结束后，将完整会话写入 HistoryStore（未配置 PostgreSQL 或连接失败时静默降级）。
+    :return: 是否成功写入
+    """
+    if not os.getenv("POSTGRESQL_URL"):
+        return False
+
+    try:
+        from app.memory.history_store import HistoryStore
+
+        msgs = []
+        for msg in state_values.get("messages", []):
+            if isinstance(msg, HumanMessage):
+                content = msg.content or ""
+                if content == _READY_MESSAGE:
+                    continue
+                msgs.append(("user", content))
+            elif isinstance(msg, AIMessage):
+                content = msg.content or ""
+                if content:
+                    msgs.append(("assistant", content))
+            elif isinstance(msg, ToolMessage):
+                continue
+
+        if not msgs:
+            return False
+
+        jd_text = (jd or "").strip()
+        jd_summary = jd_text[:30] + "..." if len(jd_text) > 30 else jd_text
+        record = {
+            "date": datetime.now().strftime("%Y-%m-%d %H:%M"),
+            "jd": jd_text,
+            "jd_summary": jd_summary,
+            "messages": msgs,
+            "weak_points": state_values.get("weak_points", []),
+            "user_id": user_id,
+        }
+        HistoryStore().append(record)
+        return True
+    except Exception as e:
+        logger.warning("CLI 面试历史写入失败（已忽略，不影响结束）: %s", e)
+        return False
 
 
 def run_cli():
@@ -165,10 +289,15 @@ def run_cli():
         }
     }
 
-    jd_input = input('请输入JD：\n')
+    jd_input = prompt_for_jd()
+    resume_input = prompt_for_resume()
+    user_id = DEFAULT_USER_ID
+
     initial_state = {
-        "messages": [HumanMessage(content="你好，我准备好了，请开始面试。")],
-        "jd": jd_input
+        "messages": [HumanMessage(content=_READY_MESSAGE)],
+        "jd": jd_input,
+        "resume": resume_input,
+        "user_id": user_id,
     }
 
     # 第一次调用：执行 init → ask，然后中断等待回答
@@ -179,6 +308,9 @@ def run_cli():
 
         if snapshot.next == ():
             print('\n面试结束!')
+            saved = save_cli_history(snapshot.values, jd_input, user_id=user_id)
+            if saved:
+                print("面试记录已写入历史存储。")
             break
 
         # 显示 AI 最后一条消息（问题或追问）

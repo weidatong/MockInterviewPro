@@ -19,11 +19,19 @@ def render_sidebar(state: dict):
         "ask": "提问中",
         "evaluate": "评估中",
         "probe": "深度追问",
+        "hint": "提示引导",
         "review": "生成复盘",
         "tools": "执行工具",
         "finish": "已结束",
     }
     st.sidebar.info(stage_map.get(current_stage, current_stage))
+
+    # 面试参数
+    if state.get("interview_plan"):
+        st.sidebar.caption(
+            f"难度: {state.get('difficulty', '中级')} | 风格: {state.get('interview_style', '标准')} "
+            f"| 单题追问上限: {state.get('max_probe_per_question', 2)}"
+        )
 
     # 进度
     plan = state.get("interview_plan", [])
@@ -128,7 +136,10 @@ def render_file_uploader(
                     with st.spinner("正在切分并向量化入库到 Milvus..."):
                         ingestor = RAGIngestor()
                         chunks_count = ingestor.ingest_text(content, source=uploaded_file.name)
-                    st.success(f"已成功将 `{uploaded_file.name}` 写入 RAG 知识库（共 {chunks_count} 个片段）！")
+                    if chunks_count:
+                        st.success(f"已成功将 `{uploaded_file.name}` 写入 RAG 知识库（共 {chunks_count} 个片段）！")
+                    else:
+                        st.info(f"`{uploaded_file.name}` 的内容已存在于知识库中，未重复写入。")
                 except Exception as e:
                     st.warning(f"RAG 入库失败（请确认 Milvus 和 Ollama 已启动）：{e}")
 
@@ -139,9 +150,10 @@ def render_file_uploader(
 def render_history_panel():
     """
     渲染历史面试记录面板（侧边栏）
-    显示过往面试列表，点击可查看对话详情
+    仅展示过往面试列表并高亮当前选中项；对话详情统一在主区域 render_history_view 展示
     """
     history = st.session_state.get("interview_history", [])
+    viewing_idx = st.session_state.get("viewing_history_index", -1)
 
     with st.sidebar.expander("历史面试记录", expanded=False):
         if not history:
@@ -150,43 +162,7 @@ def render_history_panel():
 
         for i, record in enumerate(history):
             label = f"#{i + 1} {record.get('jd_summary', '未知')}"
-            if st.button(label, key=f"history_{i}", use_container_width=True):
+            button_type = "primary" if i == viewing_idx else "secondary"
+            if st.button(label, key=f"history_{i}", use_container_width=True, type=button_type):
                 st.session_state.viewing_history_index = i
                 st.rerun()
-
-    # 如果正在查看某条历史记录，显示其对话
-    viewing_idx = st.session_state.get("viewing_history_index", -1)
-    if viewing_idx >= 0 and viewing_idx < len(history):
-        record = history[viewing_idx]
-        _render_history_detail(record)
-
-
-def _render_history_detail(record: dict):
-    """
-    渲染单条历史记录的详情
-    :param record: 历史记录字典
-    """
-    with st.sidebar.container():
-        st.sidebar.markdown("---")
-        st.sidebar.markdown(f"### 历史对话 #{record.get('id', '?')}")
-        st.sidebar.caption(f"时间: {record.get('date', '')}")
-        st.sidebar.caption(f"JD: {record.get('jd_summary', '')}")
-
-        if record.get("weak_points"):
-            with st.sidebar.expander("薄弱知识点"):
-                for wp in record["weak_points"]:
-                    st.sidebar.warning(f"• {wp}")
-
-        # 展开查看完整对话
-        with st.sidebar.expander("查看完整对话", expanded=False):
-            msgs = record.get("messages", [])
-            for role, content in msgs:
-                if role == "user":
-                    st.markdown(f"**你**: {content[:200]}{'...' if len(content) > 200 else ''}")
-                else:
-                    st.markdown(f"**面试官**: {content[:200]}{'...' if len(content) > 200 else ''}")
-                st.markdown("---")
-
-        if st.button("关闭", key=f"close_history_{record.get('id', '')}"):
-            st.session_state.viewing_history_index = -1
-            st.rerun()

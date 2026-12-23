@@ -1,26 +1,36 @@
 """
 PostgreSQL 持久化存储（面试历史记录）
+
+支持可选的多用户隔离字段 user_id（默认 "default"），并通过
+`ALTER TABLE ... ADD COLUMN IF NOT EXISTS` 平滑兼容旧表结构。
 """
 import json
 import os
+from typing import Optional
 
 import psycopg
 from dotenv import load_dotenv
 
+from app.logger import get_logger
+
 load_dotenv(override=True)
+
+logger = get_logger(__name__)
 
 
 class HistoryStore:
     """使用 PostgreSQL 存储面试历史记录"""
 
-    def __init__(self):
+    def __init__(self, user_id: str = "default"):
         self.connection_string = os.getenv('POSTGRESQL_URL')
         if not self.connection_string:
             raise ValueError("POSTGRESQL_URL 环境变量未设置")
+        self.user_id = user_id or "default"
         self._init_table()
 
     def _get_conn(self):
-        return psycopg.connect(self.connection_string)
+        # 限制连接超时，避免 PostgreSQL 不可达时阻塞 CLI / UI 启动
+        return psycopg.connect(self.connection_string, connect_timeout=3)
 
     def _init_table(self):
         with self._get_conn() as conn:
@@ -31,17 +41,25 @@ class HistoryStore:
                     jd TEXT NOT NULL DEFAULT '',
                     jd_summary TEXT NOT NULL DEFAULT '',
                     messages JSONB NOT NULL DEFAULT '[]'::jsonb,
-                    weak_points JSONB NOT NULL DEFAULT '[]'::jsonb
+                    weak_points JSONB NOT NULL DEFAULT '[]'::jsonb,
+                    user_id TEXT NOT NULL DEFAULT 'default'
                 )
             """)
+            # 平滑兼容旧表：补充 user_id 列
+            conn.execute(
+                "ALTER TABLE interview_history "
+                "ADD COLUMN IF NOT EXISTS user_id TEXT NOT NULL DEFAULT 'default'"
+            )
             conn.commit()
 
-    def load_all(self) -> list:
-        """加载所有历史记录"""
+    def load_all(self, user_id: Optional[str] = None) -> list:
+        """加载历史记录（默认按当前 user_id 过滤）"""
+        uid = user_id or self.user_id
         with self._get_conn() as conn:
             rows = conn.execute(
                 "SELECT id, date, jd, jd_summary, messages, weak_points "
-                "FROM interview_history ORDER BY id"
+                "FROM interview_history WHERE user_id = %s ORDER BY id",
+                (uid,),
             ).fetchall()
             result = []
             for row in rows:
@@ -54,15 +72,17 @@ class HistoryStore:
                     "jd_summary": row[3],
                     "messages": row[4],
                     "weak_points": row[5],
+                    "user_id": uid,
                 })
             return result
 
     def append(self, record: dict) -> int:
         """追加一条历史记录，返回数据库生成的 id"""
+        uid = record.get("user_id") or self.user_id
         with self._get_conn() as conn:
             cursor = conn.execute(
-                """INSERT INTO interview_history (date, jd, jd_summary, messages, weak_points)
-                   VALUES (%s, %s, %s, %s, %s)
+                """INSERT INTO interview_history (date, jd, jd_summary, messages, weak_points, user_id)
+                   VALUES (%s, %s, %s, %s, %s, %s)
                    RETURNING id""",
                 (
                     record["date"],
@@ -70,18 +90,21 @@ class HistoryStore:
                     record["jd_summary"],
                     json.dumps(record["messages"], ensure_ascii=False),
                     json.dumps(record["weak_points"], ensure_ascii=False),
+                    uid,
                 ),
             )
             new_id = cursor.fetchone()[0]
             conn.commit()
             return new_id
 
-    def get_recent_weak_points(self, limit_sessions: int = 5) -> list:
+    def get_recent_weak_points(self, limit_sessions: int = 5, user_id: Optional[str] = None) -> list:
         """获取最近若干场面试记录中的薄弱知识点（去重，按最近优先）"""
+        uid = user_id or self.user_id
         with self._get_conn() as conn:
             rows = conn.execute(
-                "SELECT weak_points FROM interview_history ORDER BY id DESC LIMIT %s",
-                (limit_sessions,),
+                "SELECT weak_points FROM interview_history WHERE user_id = %s "
+                "ORDER BY id DESC LIMIT %s",
+                (uid, limit_sessions),
             ).fetchall()
 
         seen = set()
